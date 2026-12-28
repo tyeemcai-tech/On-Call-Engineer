@@ -1,0 +1,54 @@
+name: shop
+
+x-app: &app
+  build: .
+  image: shop-app:dev
+  restart: unless-stopped
+  logging:
+    options: { max-size: "5m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop   # demo only
+      POSTGRES_DB: shop
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop"]
+      interval: 3s
+      retries: 10
+
+  orders:
+    <<: *app
+    command: uvicorn orders:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: ${ORDERS_DB_URL:-postgresql://shop:shop@db:5432/shop}
+      RELEASE: ${ORDERS_RELEASE:-v1}
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *app
+    command: uvicorn web:app --host 0.0.0.0 --port 8000
+    environment:
+      ORDERS_URL: http://orders:8000
+    ports: ["127.0.0.1:8080:8000"]
+    depends_on: [orders]
+
+  traffic:
+    <<: *app
+    command: python traffic.py
+    depends_on: [web]
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+    ports: ["127.0.0.1:9090:9090"]
+
+volumes:
+  dbdata:

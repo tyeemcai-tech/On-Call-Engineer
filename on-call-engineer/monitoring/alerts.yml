@@ -1,0 +1,14 @@
+groups:
+  - name: shop
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 15s
+      - alert: DatabaseDown
+        expr: db_up == 0
+        for: 15s
+      - alert: HighErrorRate
+        expr: >
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+          / sum by (service) (rate(http_requests_total[1m])) > 0.2
+        for: 15s
